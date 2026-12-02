@@ -38,6 +38,8 @@ export function contractAccepts(rpc: Rpc, wallet: string, hash: Uint8Array, sign
 export function latestBlock(rpc: Rpc): Promise<number>;
 export function blockTime(rpc: Rpc, block: number): Promise<number>;
 export interface Transfer { hash: string; from: string; to: string; value: bigint; block: number; ok?: boolean }
+/** The most blocks one call to transfersTo reads (an hour of Ethereum); a wider span is refused. */
+export const SCAN_MAX: number;
 export function transfersTo(rpc: Rpc, to: string, first: number, last: number): Promise<Transfer[]>;
 export function transferByHash(rpc: Rpc, hash: string): Promise<Transfer | null>;
 
@@ -48,7 +50,9 @@ export function statement(authority: string, id: number): string;
 export function signMessage(o: { authority: string; uri: string; wallet: string; id: number; nonce: string; issued: number; expires: number }): string;
 export interface SignIn { authority: string; address: string; statement: string; uri?: string; version?: string; chainId?: string; nonce?: string; issuedAt?: string; expirationTime?: string; lines: number }
 export function readMessage(message: string): SignIn | null;
-export function messageProblems(message: string, o: { id: number; wallet: string; hosts?: RegExp }): string[];
+/** The claim page at a page's address, as the message names it: https (http on a test computer, localhost). */
+export function claimUri(authority: string): string;
+export function messageProblems(message: string, o: { id: number; wallet: string; hosts?: RegExp; now?: number }): string[];
 export function signedBy(rpc: Rpc, wallet: string, message: string, signature: string): Promise<boolean>;
 export const CODES: number[];
 export function codeWei(k: number): bigint;
@@ -64,4 +68,6 @@ export const VERSION: string;
 
 // ---- check.js (bin/check.js)
 export function proofUrl(target: string): string | null;
-export function checkProof(target: string, o?: { rpc?: Rpc; hosts?: RegExp }): Promise<{ ok: boolean; lines: string[] }>;
+/** `ok`: the proof holds. `held`: 'now' when its wallet still holds the punk or acts for today's holder on delegate.xyz,
+ *  'then' when another wallet holds it today, null when the proof doesn't hold. */
+export function checkProof(target: string, o?: { rpc?: Rpc; hosts?: RegExp }): Promise<{ ok: boolean; held: 'now' | 'then' | null; lines: string[] }>;

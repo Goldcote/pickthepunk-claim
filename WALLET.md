@@ -46,7 +46,7 @@ Your punk moves only by a transaction from its wallet, or, when it is wrapped, t
 
 ## Even if a claim page were ever tampered with
 
-You don’t have to trust the page alone. Your wallet shows each request for what it is: no page can make an order, an offer or an approval look like a sign-in. A tampered page could change its own preview too, so the same rules live here, where every change stays on public record. If your wallet ever shows anything but the sign-in above, stop: it isn’t us.
+You don’t have to trust the page alone. Before your wallet is asked, the page’s script checks that the message is this page’s claim message, word for word, and asks nothing if it isn’t. And your wallet shows each request for what it is: no page can make an order, an offer or an approval look like a sign-in. A tampered page could change its own preview too, so the same rules live here, where every change stays on public record. If your wallet ever shows anything but the sign-in above, stop: it isn’t us.
 
 ## Stop and reject if your wallet shows any of these
 

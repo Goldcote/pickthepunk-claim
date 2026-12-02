@@ -3,7 +3,7 @@
 // fails handing over to the next one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChainError, delegateOf, DELEGATE_V1, DELEGATE_V2, GOLDCOTE, holderOf, holds, nodeRpc, ownerOf, PUNKS, PUNKS_721, selector, transferByHash, transfersTo, WRAPPED_PUNKS } from '../src/index.js';
+import { ChainError, delegateOf, DELEGATE_V1, DELEGATE_V2, GOLDCOTE, holderOf, holds, nodeRpc, ownerOf, PUNKS, PUNKS_721, SCAN_MAX, selector, transferByHash, transfersTo, WRAPPED_PUNKS } from '../src/index.js';
 
 const word = (hex) => hex.replace(/^0x/, '').padStart(64, '0');
 const A = '0x' + 'a1'.repeat(20), B = '0x' + 'b2'.repeat(20), C = '0x' + 'c3'.repeat(20);
@@ -77,4 +77,12 @@ test('a node that fails hands over to the next; none left is a ChainError', asyn
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('the block scan reads at most an hour of Ethereum a call', async () => {
+  assert.equal(SCAN_MAX, 300);
+  const asked = [];
+  await assert.rejects(transfersTo(fake(asked), GOLDCOTE, 1, SCAN_MAX + 1), RangeError);
+  assert.equal(asked.length, 0); // (refused before asking the node anything)
+  assert.equal((await transfersTo(fake(asked), GOLDCOTE, 10, 10)).length, 1);
 });

@@ -30,7 +30,7 @@ Issued At: …
 Expiration Time: …
 ```
 
-We check that the signature comes from that wallet (the address its key recovers to; a contract wallet such as a Safe answers `isValidSignature`, EIP-1271, with `0x1626ba7e`), that it arrived before the expiration time, and that the wallet holds the punk or is its delegate. The message is plain text: before signing, the wallet puts `Ethereum Signed Message` in front of it, and orders, permits and transactions are signed in other formats, so this signature can never be used as one of them. It costs nothing and needs no gas. We ask for this one signature and nothing else; a page with our name that asks for more is a fake.
+We check that the signature comes from that wallet (the address its key recovers to; a contract wallet such as a Safe answers `isValidSignature`, EIP-1271, with `0x1626ba7e`), that it arrived before the expiration time, and that the wallet holds the punk or is its delegate. The message is plain text: before signing, the wallet puts `Ethereum Signed Message` in front of it, and orders, permits and transactions are signed in other formats, so this signature can never be used as one of them. It costs nothing and needs no gas. We ask for this one signature and nothing else; a page with our name that asks for more is a fake. Before your wallet is asked, the claim page's script checks that the message is this page's claim message, word for word: its address, the punk, your wallet, Ethereum, and its ten minutes running. Anything else, and your wallet is never asked.
 
 ## Way 2: a test payment to goldcote.eth
 
@@ -42,6 +42,8 @@ For a holder who would rather connect nothing, the way exchanges check a wallet 
 
 Only whoever controls a wallet can send from it, and the amount was shown to that claim alone. The server only reads Ethereum: it holds no key. A wrong amount or a tip stays in the company wallet, and a mistake can be sent back.
 
+What a transfer shows anyone, on its own: a real payment of that amount, from that wallet to goldcote.eth, and when it was mined. What it can't show is which claim it was for: a plain transfer names no punk. The code and its hour are our record, kept when we showed them, and our check tool says so instead of checking them.
+
 ## After a proof
 
 - The page is theirs, and its panel link goes to the email they gave. Each claimed page links to its proof (`/proof`): the wallet, the holder, when, and the signed message with its signature, or the transfer.
@@ -50,14 +52,14 @@ Only whoever controls a wallet can send from it, and the amount was shown to tha
 
 ## Check a proof yourself
 
-Each claimed page also gives its proof as data, at `/proof.json`. Our check tool reads it and checks it again from public Ethereum data, without trusting us:
+Each claimed page also gives its proof as data, at `/proof.json`. Our check tool reads it and checks again, from public Ethereum data, all that Ethereum can show, without trusting us:
 
 ```
-npx github:Goldcote/pickthepunk-claim 1234
+npx github:Goldcote/pickthepunk-claim#v1.1.0 1234
 ```
 
-It checks that the signed message is the claim message for that punk, word for word, and that the signature comes from the wallet it names (or that the transfer went from that wallet to goldcote.eth with the code's amount). Then it reads who holds the punk today. It asks a public Ethereum node; `--rpc` and an address of your own picks another.
+It checks that the signed message is the claim message for that page, word for word, and that the signature comes from the wallet it names (or that the transfer is a real payment of a code's amount from that wallet to goldcote.eth). Then it reads who holds the punk today, and whether that wallet still holds it or acts for its holder on delegate.xyz. What only our record can say, when a signature arrived and which claim a transfer paid for, it marks as our record and never counts as checked. It ends with one of three results: the proof holds; the proof held when it was made, but another wallet holds the punk today; or the proof does not hold. It asks a public Ethereum node; `--rpc` and an address of your own picks another. It fetches the address you give it, so run it yourself, never as a service for addresses others send.
 
 ## The code
 
-What the claim page asks your wallet for, the message, these checks and the check tool are public: https://github.com/Goldcote/pickthepunk-claim. pickthesite runs a released version of it, named at the foot of every claim page, and the script your browser runs on a claim page (`/site/claim.js`) is that version's `browser/claim.js`, byte for byte.
+What the claim page asks your wallet for, the message, these checks and the check tool are public: https://github.com/Goldcote/pickthepunk-claim. pickthesite runs a released version of it, named at the foot of every claim page, and the script your browser runs on a claim page (`/site/claim.js`) is that version's `browser/claim.js`, byte for byte. A phone wallet connects through `/site/wallet.js`, that version's `browser/wallet.js`, also byte for byte: `npm run build:wallet` rebuilds it from `browser/wallet-entry.js` with the versions `package-lock.json` pins, so anyone can compare.

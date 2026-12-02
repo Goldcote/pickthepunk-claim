@@ -47,9 +47,14 @@ export function readMessage(message) {
   return { authority: first[1], address: lines[1], statement: lines[3], uri: f.URI, version: f.Version, chainId: f['Chain ID'], nonce: f.Nonce, issuedAt: f['Issued At'], expirationTime: f['Expiration Time'], lines: lines.length };
 }
 
+/** The claim page at a page's address, as the message names it: https, or http on a test computer (localhost).
+ *  @param {string} authority */
+export const claimUri = (authority) => `${/\.localhost(:\d+)?$/.test(authority) ? 'http' : 'https'}://${authority}/claim`;
+
 /** Is this exactly the message a claim of punk `id` from `wallet` signs? What isn't, in words (none: it is).
- *  `hosts`: the addresses a page may have (pickthepunk.com's by default).
- *  @param {string} message @param {{ id: number; wallet: string; hosts?: RegExp }} o @returns {string[]} */
+ *  `hosts`: the addresses a page may have (pickthepunk.com's by default). `now` (ms): also that its ten minutes are
+ *  running then, for a message about to be signed.
+ *  @param {string} message @param {{ id: number; wallet: string; hosts?: RegExp; now?: number }} o @returns {string[]} */
 export function messageProblems(message, o) {
   const m = readMessage(message);
   if (!m) return ['It is not a sign-in message.'];
@@ -57,12 +62,13 @@ export function messageProblems(message, o) {
   if (!hosts.test(m.authority)) out.push(`It names ${m.authority}, which is not a pickthepunk.com page.`);
   if (m.address !== checksum(o.wallet)) out.push(`It names the wallet ${m.address}, not ${checksum(o.wallet)}.`);
   if (m.statement !== statement(m.authority, o.id)) out.push('Its sentence is not the claim of this punk, word for word.');
-  if (!m.uri || !m.uri.endsWith(`//${m.authority}/claim`)) out.push('Its URI is not the claim page at the address it names.');
+  if (m.uri !== claimUri(m.authority)) out.push(`Its URI is not exactly ${claimUri(m.authority)}, the claim page at the address it names.`);
   if (m.version !== '1') out.push('Its version is not 1.');
   if (m.chainId !== '1') out.push('Its chain is not Ethereum (Chain ID 1).');
   if (!/^[a-z0-9]{8,}$/i.test(m.nonce ?? '')) out.push('Its nonce is not a code of letters and digits.');
   const issued = Date.parse(m.issuedAt ?? ''), expires = Date.parse(m.expirationTime ?? '');
   if (!issued || !expires || expires - issued !== SIGN_MS) out.push('It is not good for exactly ten minutes.');
+  else if (o.now !== undefined && (o.now < issued || o.now > expires)) out.push('Its ten minutes are not running now.');
   if (m.lines !== 11) out.push('It has other lines than the claim message.');
   return out;
 }
@@ -85,7 +91,9 @@ export const codeWei = (k) => BigInt(k) * 100_000_000_000n;
 export const codeEth = (wei) => { const w = BigInt(wei); return w % 100_000_000_000n === 0n && w < 10n ** 14n ? `0.0000${String(Number(w / 100_000_000_000n)).padStart(3, '0')}` : ethOf(w); };
 
 /** Does this transfer carry a claim's code: sent to goldcote.eth, exactly the code's amount, in a block mined after the
- *  claim began, and gone through? (Whether it came in the hour, and from the holder, are the next checks.)
+ *  claim began, and gone through? It doesn't look at the sender: way 2 connects no wallet, so a claim can't know its
+ *  sender beforehand. Whether it came in the hour, and whether its sender holds the punk (or acts for its holder on
+ *  delegate.xyz), are the next checks, and a transfer counts only when both pass.
  *  @param {import('./chain.js').Transfer} t @param {{ amountWei: string | null; fromBlock: number | null }} c */
 export const carriesCode = (t, c) => t.to === GOLDCOTE && String(t.value) === String(c.amountWei) && t.block > (c.fromBlock ?? 0) && t.ok !== false;
 

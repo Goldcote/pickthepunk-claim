@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
-import { bytesToHex, carriesCode, checksum, CODES, codeEth, codeWei, GOLDCOTE, keccak, messageProblems, personalHash, readMessage, signedBy, signMessage, statement, stopSigns, WALLET_REQUESTS } from '../src/index.js';
+import { bytesToHex, carriesCode, checksum, claimUri, CODES, codeEth, codeWei, GOLDCOTE, keccak, messageProblems, personalHash, readMessage, signedBy, signMessage, statement, stopSigns, WALLET_REQUESTS } from '../src/index.js';
 
 const wallet = (seed) => {
   const key = new Uint8Array(32).fill(seed);
@@ -51,6 +51,55 @@ test('a message is checked word for word: anything else is named', () => {
   // a test computer's addresses, when asked for
   const local = signMessage({ authority: '0.pickthepunk.localhost:8795', uri: 'http://0.pickthepunk.localhost:8795/claim', wallet: ALICE.address, id: 0, nonce: 'abcdefgh12345678', issued, expires: issued + 600_000 });
   assert.deepEqual(messageProblems(local, { id: 0, wallet: ALICE.address, hosts: /^[a-z0-9-]+\.pickthepunk\.localhost:\d+$/ }), []);
+});
+
+test('its URI is exactly the claim page at the address it names: https, nothing before or after', () => {
+  assert.equal(claimUri('0.pickthepunk.com'), 'https://0.pickthepunk.com/claim');
+  assert.equal(claimUri('0.pickthepunk.localhost:8795'), 'http://0.pickthepunk.localhost:8795/claim');
+  const o = { id: 0, wallet: ALICE.address };
+  assert.match(messageProblems(MESSAGE.replace('URI: https://', 'URI: http://'), o).join(' '), /not exactly https:\/\/0\.pickthepunk\.com\/claim/);
+  assert.match(messageProblems(MESSAGE.replace('URI: https://0.pickthepunk.com/claim', 'URI: https://other.example//0.pickthepunk.com/claim'), o).join(' '), /not exactly/);
+  assert.match(messageProblems(MESSAGE.replace('/claim', '/claim?next=x'), o).join(' '), /not exactly/);
+});
+
+test('about to be signed: its ten minutes must be running', () => {
+  const o = { id: 0, wallet: ALICE.address };
+  assert.deepEqual(messageProblems(MESSAGE, { ...o, now: issued + 60_000 }), []);
+  assert.match(messageProblems(MESSAGE, { ...o, now: issued + 601_000 }).join(' '), /not running now/);
+  assert.match(messageProblems(MESSAGE, { ...o, now: issued - 1_000 }).join(' '), /not running now/);
+});
+
+/** The page's script's own checks, as it runs them: its claim message check and its panel rule, read from the file. */
+function browserChecks() {
+  const script = readFileSync(new URL('../browser/claim.js', import.meta.url), 'utf8');
+  const from = script.indexOf('  const NAMES = '), to = script.indexOf('\n', script.indexOf('  const PANEL = '));
+  assert.ok(from > 0 && to > from, 'the checks are in the script');
+  return new Function(`${script.slice(from, to)}\nreturn { claimMessageOk, PANEL };`)();
+}
+
+test('before a wallet is asked, the page checks the message is its own claim message', () => {
+  const { claimMessageOk } = browserChecks();
+  const here = { host: '0.pickthepunk.com', origin: 'https://0.pickthepunk.com', wallet: ALICE.address, id: '0', now: issued + 30_000 };
+  assert.equal(claimMessageOk(MESSAGE, here), true);
+  assert.equal(claimMessageOk(MESSAGE, { ...here, wallet: checksum(ALICE.address) }), true);
+  // anything else, and the wallet is never asked
+  assert.equal(claimMessageOk(MESSAGE, { ...here, host: '1.pickthepunk.com', origin: 'https://1.pickthepunk.com' }), false);
+  assert.equal(claimMessageOk(MESSAGE, { ...here, id: '1' }), false);
+  assert.equal(claimMessageOk(MESSAGE, { ...here, wallet: BOB.address }), false);
+  assert.equal(claimMessageOk(MESSAGE.replace('no approval.', 'and approve.'), here), false);
+  assert.equal(claimMessageOk(MESSAGE.replace('CryptoPunk #0', 'Punk #0'), here), false);
+  assert.equal(claimMessageOk(MESSAGE.replace('Chain ID: 1', 'Chain ID: 8453'), here), false);
+  assert.equal(claimMessageOk(MESSAGE.replace('URI: https://', 'URI: http://'), here), false);
+  assert.equal(claimMessageOk(`${MESSAGE}\nResources:`, here), false);
+  assert.equal(claimMessageOk('Sign this', here), false);
+  assert.equal(claimMessageOk(MESSAGE, { ...here, now: issued + 16 * 60_000 }), false);
+  assert.equal(claimMessageOk(MESSAGE, { ...here, now: issued + 14 * 60_000 }), true); // (a clock five minutes off)
+});
+
+test('“Open your panel” leads only to pickthesite’s panel', () => {
+  const { PANEL } = browserChecks();
+  for (const ok of ['https://app.pickthesite.com/', 'https://app.pickthesite.com/open/abc', 'https://app--pv--e5udu4170w.pickthesite.com/in/x', 'http://app.pickthesite.localhost:8795/']) assert.ok(PANEL.test(ok), ok);
+  for (const no of ['https://app.pickthesite.com.evil.example/', 'https://evil.example/?https://app.pickthesite.com/', 'http://app.pickthesite.com/', 'javascript:alert(1)', 'https://pickthesite.com/']) assert.ok(!PANEL.test(no), no);
 });
 
 test('a signature counts only from the wallet the message names, or a contract wallet that accepts it', async () => {

@@ -40,6 +40,24 @@
     setTimeout(() => sky.remove(), 4500);
   };
 
+  // ---- before a wallet is asked: the message must be this page's claim message, word for word (the rules of
+  // src/claim.js, messageProblems): this address, the collection's name, this token, this wallet, Ethereum, and its ten
+  // minutes running now (five minutes either way for a clock that is off: the server keeps the ten minutes by its own).
+  // Anything else and the wallet is never asked.
+  const NAMES = ['CryptoPunk'];
+  const claimMessageOk = (text, o) => {
+    const l = String(text).split('\n'), f = {};
+    for (const x of l.slice(5)) { const i = x.indexOf(': '); if (i < 1) return false; f[x.slice(0, i)] = x.slice(i + 2); }
+    const issued = Date.parse(f['Issued At'] || ''), expires = Date.parse(f['Expiration Time'] || '');
+    return l.length === 11 && l[0] === `${o.host} wants you to sign in with your Ethereum account:`
+      && /^0x[0-9a-fA-F]{40}$/.test(l[1]) && l[1].toLowerCase() === String(o.wallet).toLowerCase() && l[2] === '' && l[4] === ''
+      && NAMES.some((n) => l[3] === `Claim ${o.host} for ${n} #${o.id}. A signature only: no transaction, no gas, no approval.`)
+      && f.URI === `${o.origin}/claim` && f.Version === '1' && f['Chain ID'] === '1' && /^[a-z0-9]{8,}$/i.test(f.Nonce || '')
+      && expires - issued === 600000 && o.now >= issued - 300000 && o.now <= expires + 300000;
+  };
+  // ---- "Open your panel" leads only to pickthesite's panel (its preview copy's, or a test computer's)
+  const PANEL = /^https:\/\/app(--pv--[a-z0-9]+)?\.pickthesite\.com\/|^http:\/\/app\.pickthesite\.localhost(:\d+)?\//;
+
   // "See what your wallet will show": a link to the look-before-you-connect panel opens it
   const see = document.getElementById('see');
   if (see) {
@@ -91,6 +109,10 @@
         say(status, 'Getting your message…');
         const r = await post('/claim/start', { email: email.value.trim(), way: 'sign', wallet });
         if (r.error) { say(status, words(r.error), 'bad'); return; }
+        if (!claimMessageOk(r.message, { host: location.host, origin: location.origin, wallet, id, now: Date.now() })) {
+          say(status, 'This page sent a message that isn’t its claim message, so your wallet wasn’t asked. Reload the page and try again.', 'bad');
+          return;
+        }
         showMessage(r.message);
         say(status, 'Sign the message in your wallet. It costs nothing.');
         const hex = `0x${Array.from(new TextEncoder().encode(r.message), (b) => b.toString(16).padStart(2, '0')).join('')}`;
@@ -104,9 +126,10 @@
           btn.disabled = true;
           const row = document.createElement('div');
           row.className = 'cl-done';
-          if (v.panel) { const a = document.createElement('a'); a.href = v.panel; a.className = 'cl-btn'; a.textContent = 'Open your panel'; row.append(a); }
+          const panel = typeof v.panel === 'string' && PANEL.test(v.panel) ? v.panel : null;
+          if (panel) { const a = document.createElement('a'); a.href = panel; a.className = 'cl-btn'; a.textContent = 'Open your panel'; row.append(a); }
           const see = document.createElement('a');
-          see.href = '/'; see.className = v.panel ? 'cl-btn2' : 'cl-btn'; see.textContent = `See #${id}’s page`;
+          see.href = '/'; see.className = panel ? 'cl-btn2' : 'cl-btn'; see.textContent = `See #${id}’s page`;
           row.append(see);
           const note = document.createElement('p');
           note.className = 'cl-small';

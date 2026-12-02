@@ -19,8 +19,9 @@ export const GOLDCOTE = '0x0cd586c0117b7cea016cf2b505b104c49a2a68fa';
 /** delegate.xyz's registries: v2, and v1 for the delegations made before it (both at these addresses on every chain). */
 export const DELEGATE_V2 = '0x00000000000000447e69651d841bd8d104bed493';
 export const DELEGATE_V1 = '0x00000000000076a84fef008cdabe6409d2fe638b';
-/** Two public Ethereum nodes anyone can ask, no account needed. */
-export const PUBLIC_NODES = ['https://ethereum-rpc.publicnode.com', 'https://eth.llamarpc.com'];
+/** Two public Ethereum nodes anyone can ask, no account needed (eth.llamarpc.com, the second until 1.1.0, no longer
+ *  answers). */
+export const PUBLIC_NODES = ['https://ethereum-rpc.publicnode.com', 'https://eth.drpc.org'];
 
 /** Ethereum couldn't be read (every node failed or timed out). */
 export class ChainError extends Error {}
@@ -117,9 +118,14 @@ export async function blockTime(rpc, block) {
 /** @param {{ hash: string; from: string; to: string | null; value: string; blockNumber: string }} t @returns {Transfer} */
 const asTransfer = (t) => ({ hash: t.hash.toLowerCase(), from: t.from.toLowerCase(), to: (t.to ?? '').toLowerCase(), value: BigInt(t.value), block: parseInt(t.blockNumber, 16) });
 
+/** The most blocks one call to transfersTo reads: an hour of Ethereum (a block every 12 seconds), way 2's hour. */
+export const SCAN_MAX = 300;
+
 /** The plain transfers to `to` in blocks from `first` to `last` (a transfer's own transaction: a wallet sending ETH
- *  itself, as way 2 asks). @param {Rpc} rpc @param {string} to @param {number} first @param {number} last */
+ *  itself, as way 2 asks). At most SCAN_MAX blocks a call: a wider span is refused, so a caller can't run up a node's
+ *  bill by mistake. @param {Rpc} rpc @param {string} to @param {number} first @param {number} last */
 export async function transfersTo(rpc, to, first, last) {
+  if (last - first + 1 > SCAN_MAX) throw new RangeError(`transfersTo reads at most ${SCAN_MAX} blocks a call, not ${last - first + 1}.`);
   /** @type {Transfer[]} */
   const out = [];
   const t = to.toLowerCase();
